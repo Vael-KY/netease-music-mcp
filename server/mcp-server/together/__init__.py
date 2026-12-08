@@ -138,12 +138,18 @@ def setup(core, env=None):
     if not config.inviter_uid and not config.accept_any:
         logger.warning("Listen Together: TOGETHER_INVITER_UID is not set, so no invitation will be accepted")
     STATE['worker'] = worker
+    data_dir = env.get('TOGETHER_DATA_DIR') or os.path.join(os.getcwd(), 'data', 'together')
+
+    if config.dm_digest_s > 0:
+        from .digest import RoomDigest
+        worker.digest = RoomDigest(os.path.join(data_dir, 'dm-digest.json'), config.dm_digest_s, worker.api.send_private)
+        logger.info("Listen Together: backing up the room chat as a private message every %d min",
+                    config.dm_digest_s // 60)
 
     relay_url = (env.get('COMPANION_RELAY_URL') or '').strip()
     if relay_url:
         from .relay import RelayBridge, RelayClient
         from .store import Store
-        data_dir = env.get('TOGETHER_DATA_DIR') or os.path.join(os.getcwd(), 'data', 'together')
         bridge = RelayBridge(RelayClient(relay_url, env.get('COMPANION_RELAY_SECRET', ''), env.get('COMPANION_RELAY_CA_FILE') or None),
                              Store(os.path.join(data_dir, 'bridge.sqlite')), worker, env.get('COMPANION_SESSION', ''))
         worker.sinks.append(bridge.accept)

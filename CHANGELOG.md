@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.3.1] - 2026-12-08
+
+### Added
+- Listen Together: optional private-message backup of the room chat (`TOGETHER_DM_DIGEST_MINUTES`). NetEase's app drops room messages that arrive while it is in the background (they only flash as a pop-up), and the room still reports her as online, so the server cannot tell whether she saw them. The AI's account now sends her what it said in the room as a private message every N minutes; nothing said, nothing sent.
+
 ## [3.3.0] - 2026-11-22
 
 ### Fixed
@@ -16,7 +21,7 @@ All notable changes to this project will be documented in this file.
 - Optional `MCP_AUTH_TOKEN` (Bearer), `MCP_HOST`, `MCP_ALLOWED_ORIGINS`.
 - Tools: `account_status`, `get_listening_profile`, `get_song_comments`, `get_similar_songs`, `get_private_messages`, `send_private_message`.
 - Pure-Python eapi encryption (AES-128-ECB), checked byte-for-byte against Node's crypto.
-- Optional Listen Together extension (`TOGETHER_ENABLED=true`, see `server/mcp-server/together/README.md`): accepts invitations, follows playback and lyrics, room chat through a small Node process around the official NetEase IM SDK, playback control with confirmation, and a bridge to a Kael-companion relay. Room events are graded: her chat, joining and a song she cut short wake the AI; a song that ran out and pauses are sent to the relay as `quiet` events, kept and read with the next wake. Song notices carry NetEase's own song notes (style, tags, BPM, language, chorus). With `TOGETHER_COOKIE` it runs as a separate AI account while the normal tools stay on `NETEASE_COOKIE`.
+- Optional Listen Together extension (`TOGETHER_ENABLED=true`, see `server/mcp-server/together/README.md`): accepts invitations, follows playback and lyrics, room chat through a small Node process around the official NetEase IM SDK, playback control with confirmation, and a bridge to a self-hosted chat relay. Room events are graded: her chat, joining and a song she cut short wake the AI; a song that ran out and pauses are sent to the relay as `quiet` events, kept and read with the next wake. Song notices carry NetEase's own song notes (style, tags, BPM, language, chorus). With `TOGETHER_COOKIE` it runs as a separate AI account while the normal tools stay on `NETEASE_COOKIE`.
 - Optional song sketch extension (`SKETCH_ENABLED=true`, numpy + miniaudio): `song_sketch` listens to a song once in memory and reports key, tempo, energy arc, brightness and quiet stretches.
 - Test suite (`python -m unittest discover -s tests -t tests`), no real account needed.
 

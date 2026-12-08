@@ -497,3 +497,76 @@ class SongInfoTest(unittest.TestCase):
         worker._flush_song_notice()
         self.assertIn('流行 · 111 BPM · 英语 · 副歌 0:02–0:36', worker.events[-1]['text'])
         self.assertEqual(worker.status()['song']['about'], '流行 · 111 BPM · 英语 · 副歌 0:02–0:36')
+
+
+class DigestTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = self.temp.name + '/dm.json'
+        self.sent = []
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def digest(self, send=None):
+        from together.digest import RoomDigest
+        return RoomDigest(self.path, 3600, send or (lambda uid, text: self.sent.append((uid, text))))
+
+    def test_nothing_said_nothing_sent(self):
+        d = self.digest()
+        self.assertFalse(d.flush('99', now=time.time() + 99999))
+        self.assertEqual(self.sent, [])
+
+    def test_sent_once_the_oldest_line_waited_an_hour(self):
+        d = self.digest()
+        t0 = time.time()
+        d.add('早上好', now=t0)
+        d.add('穿厚点', now=t0 + 60)
+        self.assertFalse(d.flush('99', now=t0 + 1800))
+        self.assertTrue(d.flush('99', now=t0 + 3600))
+        self.assertEqual(len(self.sent), 1)
+        uid, text = self.sent[0]
+        self.assertEqual(uid, '99')
+        self.assertTrue(text.startswith('（一起听里说过的话'))
+        self.assertIn('早上好', text)
+        self.assertIn('穿厚点', text)
+        self.assertFalse(d.flush('99', now=t0 + 99999))   # cleared
+
+    def test_survives_a_restart(self):
+        t0 = time.time()
+        self.digest().add('在吗', now=t0)
+        self.assertTrue(self.digest().flush('99', now=t0 + 3600))
+        self.assertIn('在吗', self.sent[0][1])
+
+    def test_long_backup_is_split_within_the_limit(self):
+        from together.digest import MAX_PRIVATE_TEXT, compose
+        lines = [(time.time(), '字' * 120) for _ in range(10)] + [(time.time(), '长' * 1200)]
+        parts = compose(lines)
+        self.assertTrue(all(len(text) <= MAX_PRIVATE_TEXT for text, _ in parts))
+        self.assertEqual(sum(text.count('字') for text, _ in parts), 1200)
+        self.assertEqual(sum(text.count('长') for text, _ in parts), 1200)
+        self.assertEqual(parts[-1][1], 11)
+
+    def test_failed_send_keeps_the_lines(self):
+        def boom(uid, text):
+            raise NeteaseApiError('private_send', 405, 'too fast')
+        t0 = time.time()
+        d = self.digest(boom)
+        d.add('别走', now=t0)
+        self.assertFalse(d.flush('99', now=t0 + 3600))
+        d.send = lambda uid, text: self.sent.append((uid, text))
+        self.assertFalse(d.flush('99', now=t0 + 3700))   # waits before retrying
+        self.assertTrue(d.flush('99', now=t0 + 3600 + 301))
+        self.assertIn('别走', self.sent[0][1])
+
+    def test_worker_backs_up_what_it_said(self):
+        worker, api, sidecar = make_worker()
+        from together.digest import RoomDigest
+        worker.digest = RoomDigest(self.path, 3600, lambda uid, text: self.sent.append((uid, text)))
+        worker.poll_once()
+        self.assertEqual(worker.send_chat('听完这首'), {'ok': True})
+        worker.digest.lines[0] = (time.time() - 3601, worker.digest.lines[0][1])
+        worker._flush_digest()
+        self.assertEqual(self.sent[0][0], '99')
+        self.assertIn('听完这首', self.sent[0][1])

@@ -46,6 +46,8 @@ class Config:
         # a skip wakes the AI at most this often; skips in between are passed on quietly
         self.skip_wake_gap_s = num('TOGETHER_SKIP_WAKE_GAP_SECONDS', 180)
         self.control_timeout_s = num('TOGETHER_CONTROL_TIMEOUT_SECONDS', 8)
+        # back up what the AI said in the room as a private message this often (minutes; 0 = off)
+        self.dm_digest_s = num('TOGETHER_DM_DIGEST_MINUTES', 0) * 60
 
 
 class TogetherWorker:
@@ -66,6 +68,7 @@ class TogetherWorker:
         self.error_streak = 0
         self.handled_invites = deque(maxlen=50)
         self.handled_chat = deque(maxlen=512)
+        self.digest = None                  # RoomDigest (digest.py), when the private-message backup is on
         self._reset_room()
 
     def _reset_room(self):
@@ -98,6 +101,7 @@ class TogetherWorker:
         while not self.stop_event.is_set():
             started = time.time()
             self.tick()
+            self._flush_digest()
             base = self.config.poll_s
             delay = min(60, base * 2 ** min(self.error_streak, 4)) if self.error_streak else base
             next_tick = started + max(0.25, delay)
@@ -425,10 +429,25 @@ class TogetherWorker:
             return {'ok': False, 'error': str(e)}
         answer = self.sidecar.send_message(msg)
         if answer.get('ev') == 'sent' and answer.get('code') == 200:
+            self._remember_said(text)
             return {'ok': True}
         if answer.get('ev') == 'timeout':
+            self._remember_said(text)   # it may have arrived: the backup keeps it either way
             return {'ok': False, 'uncertain': True, 'error': 'send timed out; it may or may not have arrived'}
         return {'ok': False, 'error': answer.get('message') or f"send failed code={answer.get('code')}"}
+
+    def _remember_said(self, text):
+        if self.digest:
+            self.digest.add(text)
+
+    def _flush_digest(self):
+        """The private-message backup of what was said in the room, once it is due (digest.py)."""
+        if not self.digest:
+            return
+        try:
+            self.digest.flush(self.peer_id or self.config.inviter_uid)
+        except Exception as e:
+            logger.warning("together digest failed: %s: %s", type(e).__name__, e)
 
     def control(self, action, song_id=None):
         """pause / resume / next / goto. Waits until the room confirms the change."""

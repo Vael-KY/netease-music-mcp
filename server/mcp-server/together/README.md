@@ -53,7 +53,23 @@ TOGETHER_COOKIE=AI账号的cookie      # 一起听用 AI 自己的号
 | `TOGETHER_RAW_LOG` | 空 | 调试用：把聊天室收到的原始消息逐行写进这个文件 |
 | `TOGETHER_NODE` | node | Node 的路径 |
 | `TOGETHER_MCP_TOOLS` | all | 给 MCP 客户端哪些 `together_*` 工具：`all` / `control`（只留状态和播放控制）/ `none` |
-| `TOGETHER_DATA_DIR` | ./data/together | relay 桥接的 SQLite 存在这里 |
+| `TOGETHER_DATA_DIR` | ./data/together | relay 桥接的 SQLite 和私信备份的暂存都在这里 |
+| `TOGETHER_DM_DIGEST_MINUTES` | 0（关） | AI 在房间里说过的话，每隔这么多分钟用私信给邀请人补发一份；期间没说话就不发 |
+
+### 私信备份
+
+网易云 app 在后台的时候，聊天室收到的消息只弹一下，不会写进聊天记录；网易云那边看你仍然在线，所以服务端没法知道你有没有看到。设了 `TOGETHER_DM_DIGEST_MINUTES`（比如 60），AI 的号会把这段时间它在房间里说过的话合成私信发给你，私信是存得住的：
+
+```
+（一起听里说过的话，备份一份）
+20:13 这首我也喜欢
+20:41 这首的副歌你会唱吗
+```
+
+- 从这一批的第一句算起，满了设定的时间才发，没说话就什么都不发
+- 太长会拆成几条（网易云私信一条最多 500 字）
+- 发失败了会留着，5 分钟后再试；重启也不会丢（暂存在 `TOGETHER_DATA_DIR/dm-digest.json`）
+- 私信发多了网易云可能会限制，所以别设得太短
 
 ### relay 桥接（接到你自建的聊天前端）
 

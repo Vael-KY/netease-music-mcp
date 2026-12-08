@@ -132,6 +132,11 @@ class TogetherApi:
         self._ok('together_queue', self.core.netease_eapi(
             '/api/listen/together/sync/list/command/report', {'roomId': room_id, 'playlistParam': param}))
 
+    def send_private(self, uid, text):
+        """A text private message from this account (the room chat backup, digest.py)."""
+        self._ok('private_send', self.core.netease_eapi(
+            '/api/msg/private/send', {'type': 'text', 'msg': text, 'userIds': f'[{int(uid)}]'}))
+
     # -- invites arrive as private messages (type 23) --
     def recent_contacts(self):
         return self._ok('recent_contacts', self.core.netease_weapi('/msg/recentcontact/get', {}))
